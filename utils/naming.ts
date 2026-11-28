@@ -11,5 +11,6 @@ export function hostsOf(domainName: string) {
     admin: `admin.${domainName}`,
     api: `api.${domainName}`,
     socket: `wss.${domainName}`,
+    static: `static.${domainName}`, //-- signed-URL assets (CloudFrontStaticStack builds this host itself)
   }
 }

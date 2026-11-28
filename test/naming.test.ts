@@ -10,6 +10,7 @@ test("staging hosts", () => {
     admin: "admin.staging.agents.tamidi.com",
     api: "api.staging.agents.tamidi.com",
     socket: "wss.staging.agents.tamidi.com",
+    static: "static.staging.agents.tamidi.com",
   })
 })
 
@@ -19,5 +20,6 @@ test("production hosts", () => {
     admin: "admin.agents.tamidi.com",
     api: "api.agents.tamidi.com",
     socket: "wss.agents.tamidi.com",
+    static: "static.agents.tamidi.com",
   })
 })

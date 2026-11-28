@@ -1,5 +1,6 @@
 import * as cdk from "aws-cdk-lib"
 import { Template } from "aws-cdk-lib/assertions"
+import { generateKeyPairSync } from "crypto"
 
 import { BaseStage } from "../stages/base"
 
@@ -7,6 +8,11 @@ import { BaseStage } from "../stages/base"
 const account = "123456789012"
 const region = "ap-southeast-1"
 const rootDomainName = "tamidi.com"
+const TEST_PUBLIC_KEY = generateKeyPairSync("rsa", {
+  modulusLength: 2048,
+  publicKeyEncoding: { type: "spki", format: "pem" },
+  privateKeyEncoding: { type: "pkcs8", format: "pem" },
+}).publicKey
 const appDomainName = "agents.tamidi.com"
 
 function synth() {
@@ -20,7 +26,7 @@ function synth() {
   })
   const stage = new BaseStage(app, "tamidi-agentsStaging", {
     env: { account, region },
-    envs: { ROOT_DOMAIN_NAME: rootDomainName, APP_DOMAIN_NAME: appDomainName, APP_ID: "tamidi-agents", GITHUB_REPO: "tamidi-root/agent-fleet-monorepo", GITHUB_OIDC_SUB_PREFIX: "repo:tamidi-root@1/agent-fleet-monorepo@2" },
+    envs: { CLOUDFRONT_PUBLIC_KEY_PEM: TEST_PUBLIC_KEY, ROOT_DOMAIN_NAME: rootDomainName, APP_DOMAIN_NAME: appDomainName, APP_ID: "tamidi-agents", GITHUB_REPO: "tamidi-root/agent-fleet-monorepo", GITHUB_OIDC_SUB_PREFIX: "repo:tamidi-root@1/agent-fleet-monorepo@2" },
     environment: "staging",
     domainName: `staging.${appDomainName}`,
   })
@@ -35,18 +41,29 @@ test("staging stage synthesizes the myshop-style stacks", () => {
       "AdminWebStack",
       "ApiStack",
       "CloudfrontCertificateStack",
+      "CloudfrontStaticStack",
       "ConsoleWebStack",
       "GithubDeployRoleStack",
       "JobSchedulerStack",
       "RegionalCertificateStack",
       "S3BucketPolicyStack",
       "S3BucketStack",
-      "SecretsStack",
     ].map((n) => `tamidi-agentsStaging-${n}`),
   )
 })
 
-test("no databases or queues: those live on the VPS", () => {
+test("static.<domain> verifies signed URLs with the shared keypair", () => {
+  const { stage } = synth()
+  const template = Template.fromStack(stage.node.findChild("CloudfrontStaticStack") as cdk.Stack)
+  template.hasResourceProperties("AWS::CloudFront::PublicKey", {
+    PublicKeyConfig: { Name: "staging-tamidi-agents-public-key" },
+  })
+  template.hasResourceProperties("AWS::CloudFront::Distribution", {
+    DistributionConfig: { Aliases: ["static.staging.agents.tamidi.com"] },
+  })
+})
+
+test("no databases, queues or per-app secrets: those live on the VPS or in GitHub", () => {
   const { assembly } = synth()
   const types = new Set(
     assembly.stacks.flatMap((s) =>
@@ -54,7 +71,7 @@ test("no databases or queues: those live on the VPS", () => {
     ),
   )
   for (const t of types) {
-    expect(t).not.toMatch(/^AWS::(DynamoDB|SQS|RDS|EC2|ElastiCache)::/)
+    expect(t).not.toMatch(/^AWS::(DynamoDB|SQS|RDS|EC2|ElastiCache|SecretsManager)::/)
   }
 })
 

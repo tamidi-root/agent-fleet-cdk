@@ -2,12 +2,12 @@ import { Stage, StageProps } from "aws-cdk-lib"
 import { Construct } from "constructs"
 
 import { AppWebStack } from "../lib/app-web-stack"
+import { CloudFrontStaticStack } from "../lib/cloudfront-static-stack"
 import { GithubDeployRoleStack } from "../lib/github-deploy-role-stack"
 import { JobSchedulerStack } from "../lib/job-scheduler-stack"
 import { LambdaApiStack } from "../lib/lambda-api-stack"
 import { S3BucketPolicyStack } from "../lib/s3-bucket-policy-stack"
 import { S3BucketStack } from "../lib/s3-bucket-stack"
-import { SecretsStack } from "../lib/secrets-stack"
 import { SharedCertificateStack } from "../lib/shared-certificate-stack"
 import { hostsOf, scopeNameOf } from "../utils/naming"
 
@@ -19,14 +19,16 @@ export interface BaseStageProps extends StageProps {
   domainName: string
 }
 
-//-- Lambda (+ its API Gateway and EventBridge Scheduler role), CloudFront, Secrets Manager and S3,
-//-- like myshop-v2. Databases and other servers live on the VPS, outside this repo.
+//-- Lambda (+ its API Gateway and EventBridge Scheduler role), CloudFront and S3, like myshop-v2.
+//-- The only secret is the shared tamidi/cloudfront-keypairs entry (read at synth); app secrets are
+//-- GitHub Actions secrets. Databases and other servers live on the VPS, outside this repo.
 export class BaseStage extends Stage {
   constructor(scope: Construct, id: string, { environment, domainName, envs, ...props }: BaseStageProps) {
     super(scope, id, props)
 
     const scopeName = scopeNameOf(environment, envs.APP_ID)
     const bucketName = scopeName
+    const assetsPath = "assets"
     const hosts = hostsOf(domainName)
 
     const cloudfrontCertificateStack = new SharedCertificateStack(this, "CloudfrontCertificateStack", {
@@ -42,8 +44,6 @@ export class BaseStage extends Stage {
       subjectAlternativeNames: [`*.${domainName}`],
     })
 
-    const secretsStack = new SecretsStack(this, "SecretsStack", { scopeName })
-
     const apiStack = new LambdaApiStack(this, "ApiStack", {
       functionName: `${scopeName}-api`,
       fullDomainName: hosts.api,
@@ -53,7 +53,6 @@ export class BaseStage extends Stage {
       bucketName,
       certificate: regionalCertificateStack.certificate,
       socketCertificate: regionalCertificateStack.certificate,
-      secret: secretsStack.secret,
     })
 
     new JobSchedulerStack(this, "JobSchedulerStack", {
@@ -64,6 +63,18 @@ export class BaseStage extends Stage {
     new S3BucketStack(this, "S3BucketStack", {
       scopeName,
       bucketName,
+      assetsPath,
+      env: { region: "us-east-1" },
+    })
+
+    //-- static.<domain>: signed-URL assets under assets/, public files under assets/public/
+    const cloudfrontStaticStack = new CloudFrontStaticStack(this, "CloudfrontStaticStack", {
+      scopeName,
+      bucketName,
+      domainName,
+      assetsPath,
+      signerPublicKey: envs.CLOUDFRONT_PUBLIC_KEY_PEM,
+      certificate: cloudfrontCertificateStack.certificate,
       env: { region: "us-east-1" },
     })
 
@@ -84,6 +95,7 @@ export class BaseStage extends Stage {
     new S3BucketPolicyStack(this, "S3BucketPolicyStack", {
       scopeName,
       bucketName,
+      cloudfrontStaticDistributionId: cloudfrontStaticStack.distributionId,
       spaDistributions: spas,
       env: { region: "us-east-1" },
     })

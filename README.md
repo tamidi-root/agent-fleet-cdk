@@ -18,24 +18,35 @@ the web builds to S3, through a deploy role this repo creates (GitHub OIDC, no s
 
 ## Stacks
 
-Scope is Lambda, CloudFront, Secrets Manager and S3 (plus the certificates, DNS records, API Gateway and
-EventBridge Scheduler role the Lambda needs, as in myshop-v2). Databases and other servers live on the VPS.
+Scope is Lambda, CloudFront and S3 (plus the certificates, DNS records, API Gateway and EventBridge Scheduler
+role the Lambda needs, as in myshop-v2). Databases and other servers live on the VPS. App secrets are GitHub
+Actions secrets of the monorepo; the only AWS secret used is the shared `tamidi/cloudfront-keypairs`.
 
 | Stack | Region | What |
 |---|---|---|
 | `tamidi-agentsGithubOidc` | app region | account-wide GitHub Actions OIDC provider (once per account) |
 | CloudfrontCertificateStack | us-east-1 | `<domain>` + `*.<domain>` for CloudFront |
 | RegionalCertificateStack | app region | same, for the `api.` and `wss.` API Gateway domains |
-| SecretsStack | app region | Secrets Manager `<env>-tamidi-agents/backend` (JSON), read by the API Lambda |
 | ApiStack | app region | `<env>-tamidi-agents-api` Lambda: HTTP API `api.<domain>` (incl. `/hooks/*`), WebSocket `wss.<domain>` |
 | JobSchedulerStack | app region | role EventBridge Scheduler uses to invoke the API Lambda (the backend creates its own schedules) |
-| S3BucketStack | us-east-1 | platform bucket `<env>-tamidi-agents`: `www/<app>` builds, `skills/` catalog |
+| S3BucketStack | us-east-1 | platform bucket `<env>-tamidi-agents`: `www/<app>` builds, `assets/` files |
+| CloudfrontStaticStack | us-east-1 | `static.<domain>`: signed-URL assets (`assets/`), public files (`assets/public/`) |
 | ConsoleWebStack / AdminWebStack | us-east-1 | CloudFront SPAs on `<domain>` and `admin.<domain>` |
-| S3BucketPolicyStack | us-east-1 | each SPA reads only its `www/<app>` prefix |
+| S3BucketPolicyStack | us-east-1 | each SPA reads only its `www/<app>` prefix; static reads/writes `assets/` |
 | GithubDeployRoleStack | app region | `<env>-tamidi-agents-github-deploy`, assumable only from the monorepo's `<env>` GitHub environment |
 
 `<domain>` is `staging.agents.tamidi.com` or `agents.tamidi.com`. Tenant data never lives here: agents,
 computers, memory and model keys belong to the tenant.
+
+## CloudFront signing keypair
+
+Shared with myshop and prochain in one Secrets Manager secret, `tamidi/cloudfront-keypairs`: flat string keys
+`<APP_ID>_<environment>_privateKey` / `_publicKey`, base64-encoded (see `utils/cloudfront-keypairs.ts`).
+Synth reads the public half and fails if the entry is missing. The `tamidi-agents_staging` and
+`tamidi-agents_production` entries exist. Add or rotate an entry, one run at a time:
+
+- npx dotenv-cli -- npx ts-node scripts/cloudfront-keypair.ts list
+- npx dotenv-cli -- npx ts-node scripts/cloudfront-keypair.ts add <appId> <environment> [--rotate]
 
 ## How to deploy
 

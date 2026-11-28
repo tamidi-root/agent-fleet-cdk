@@ -6,7 +6,6 @@ import * as iam from "aws-cdk-lib/aws-iam"
 import * as lambda from "aws-cdk-lib/aws-lambda"
 import * as logs from "aws-cdk-lib/aws-logs"
 import * as route53 from "aws-cdk-lib/aws-route53"
-import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager"
 import { Construct } from "constructs"
 
 import { importHostedZone } from "../utils/route53"
@@ -20,12 +19,12 @@ export interface LambdaApiStackProps extends cdk.StackProps {
   bucketName: string
   certificate: acm.ICertificate
   socketCertificate: acm.ICertificate
-  secret: secretsmanager.ISecret
 }
 
 //-- Same shape as myshop-v2's LambdaApiStack: one Lambda behind the HTTP API (api.<domain>, including
 //-- the /hooks/* webhooks) and the WebSocket API (wss.<domain>), and invoked by EventBridge Scheduler
-//-- for the jobs it schedules itself. Placeholder code; the monorepo's GitHub Actions upload the real code.
+//-- for the jobs it schedules itself. Placeholder code; the monorepo's GitHub Actions upload the real code,
+//-- with secrets from GitHub Actions secrets injected into its config at build time.
 export class LambdaApiStack extends cdk.Stack {
   public functionArn: string
 
@@ -41,7 +40,6 @@ export class LambdaApiStack extends cdk.Stack {
       bucketName,
       certificate,
       socketCertificate,
-      secret,
       ...props
     }: LambdaApiStackProps,
   ) {
@@ -82,15 +80,11 @@ export class LambdaApiStack extends cdk.Stack {
       ephemeralStorageSize: cdk.Size.mebibytes(512),
       environment: {
         NODE_ENV: environment,
-        SECRET_ARN: secret.secretArn,
       },
       description: `API Lambda function for ${functionName}`,
       logGroup: logGroup,
       role: lambdaRole,
     })
-
-    //-- runtime secrets (VPS database URL, provider keys, ...)
-    secret.grantRead(lambdaFunction)
 
     //-- S3 read/write for the platform bucket
     lambdaFunction.addToRolePolicy(

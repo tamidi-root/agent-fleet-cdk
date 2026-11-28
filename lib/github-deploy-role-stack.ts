@@ -48,7 +48,12 @@ export class GithubDeployRoleStack extends cdk.Stack {
 
     role.addToPolicy(
       new iam.PolicyStatement({
-        actions: ["lambda:UpdateFunctionCode", "lambda:PublishVersion", "lambda:GetFunction"],
+        actions: [
+          "lambda:UpdateFunctionCode",
+          "lambda:PublishVersion",
+          "lambda:GetFunction",
+          "lambda:GetFunctionConfiguration",
+        ],
         resources: [`arn:aws:lambda:${this.region}:${this.account}:function:${scopeName}-api`],
       }),
     )
