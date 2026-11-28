@@ -26,6 +26,7 @@ import { BaseStage } from "../stages/base"
     APP_DOMAIN_NAME: appDomainName,
     APP_ID: appId,
     GITHUB_REPO: githubRepo,
+    GITHUB_OIDC_SUB_PREFIX: process.env.GITHUB_OIDC_SUB_PREFIX,
   }
 
   //-- account-wide; skip when the account already has the GitHub OIDC provider

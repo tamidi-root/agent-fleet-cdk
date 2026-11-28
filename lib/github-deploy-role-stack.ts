@@ -9,6 +9,7 @@ export interface GithubDeployRoleStackProps extends cdk.StackProps {
   environment: string
   bucketName: string
   githubRepo: string //-- owner/name of the monorepo
+  githubSubPrefix?: string //-- immutable OIDC subject prefix, e.g. repo:owner@<id>/name@<id>
 }
 
 //-- Role assumed by the monorepo's GitHub Actions (OIDC, no stored keys) to ship code into the
@@ -18,7 +19,7 @@ export class GithubDeployRoleStack extends cdk.Stack {
   constructor(
     scope: Construct,
     id: string,
-    { scopeName, environment, bucketName, githubRepo, ...props }: GithubDeployRoleStackProps,
+    { scopeName, environment, bucketName, githubRepo, githubSubPrefix, ...props }: GithubDeployRoleStackProps,
   ) {
     super(scope, id, props)
 
@@ -34,7 +35,12 @@ export class GithubDeployRoleStack extends cdk.Stack {
       assumedBy: new iam.WebIdentityPrincipal(provider.openIdConnectProviderArn, {
         StringEquals: {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub": `repo:${githubRepo}:environment:${environment}`,
+          //-- GitHub issues either the classic subject or, for repos with immutable subjects, one that
+          //-- carries the owner and repo ids (see repos/<repo>/actions/oidc/customization/sub)
+          "token.actions.githubusercontent.com:sub": [
+            `repo:${githubRepo}:environment:${environment}`,
+            ...(githubSubPrefix ? [`${githubSubPrefix}:environment:${environment}`] : []),
+          ],
         },
       }),
       maxSessionDuration: cdk.Duration.hours(1),

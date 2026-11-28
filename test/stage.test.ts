@@ -20,7 +20,7 @@ function synth() {
   })
   const stage = new BaseStage(app, "tamidi-agentsStaging", {
     env: { account, region },
-    envs: { ROOT_DOMAIN_NAME: rootDomainName, APP_DOMAIN_NAME: appDomainName, APP_ID: "tamidi-agents", GITHUB_REPO: "tamidi-root/agent-fleet-monorepo" },
+    envs: { ROOT_DOMAIN_NAME: rootDomainName, APP_DOMAIN_NAME: appDomainName, APP_ID: "tamidi-agents", GITHUB_REPO: "tamidi-root/agent-fleet-monorepo", GITHUB_OIDC_SUB_PREFIX: "repo:tamidi-root@1/agent-fleet-monorepo@2" },
     environment: "staging",
     domainName: `staging.${appDomainName}`,
   })
@@ -97,7 +97,10 @@ test("github deploy role only trusts the monorepo's staging environment", () => 
         {
           Condition: {
             StringEquals: {
-              "token.actions.githubusercontent.com:sub": "repo:tamidi-root/agent-fleet-monorepo:environment:staging",
+              "token.actions.githubusercontent.com:sub": [
+                "repo:tamidi-root/agent-fleet-monorepo:environment:staging",
+                "repo:tamidi-root@1/agent-fleet-monorepo@2:environment:staging",
+              ],
             },
           },
         },

@@ -94,6 +94,7 @@ export class BaseStage extends Stage {
       environment,
       bucketName,
       githubRepo: envs.GITHUB_REPO,
+      githubSubPrefix: envs.GITHUB_OIDC_SUB_PREFIX,
     })
   }
 }
