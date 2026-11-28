@@ -6,6 +6,7 @@ import { CloudFrontStaticStack } from "../lib/cloudfront-static-stack"
 import { GithubDeployRoleStack } from "../lib/github-deploy-role-stack"
 import { JobSchedulerStack } from "../lib/job-scheduler-stack"
 import { LambdaApiStack } from "../lib/lambda-api-stack"
+import { LambdaMigratorStack } from "../lib/lambda-migrator-stack"
 import { S3BucketPolicyStack } from "../lib/s3-bucket-policy-stack"
 import { S3BucketStack } from "../lib/s3-bucket-stack"
 import { SharedCertificateStack } from "../lib/shared-certificate-stack"
@@ -19,7 +20,7 @@ export interface BaseStageProps extends StageProps {
   domainName: string
 }
 
-//-- Lambda (+ its API Gateway and EventBridge Scheduler role), CloudFront and S3, like myshop-v2.
+//-- Lambda (+ its API Gateway and EventBridge Scheduler role), the migrator Lambda, CloudFront and S3, like myshop-v2.
 //-- The only secret is the shared tamidi/cloudfront-keypairs entry (read at synth); app secrets are
 //-- GitHub Actions secrets. Databases and other servers live on the VPS, outside this repo.
 export class BaseStage extends Stage {
@@ -53,6 +54,12 @@ export class BaseStage extends Stage {
       bucketName,
       certificate: regionalCertificateStack.certificate,
       socketCertificate: regionalCertificateStack.certificate,
+    })
+
+    //-- run by the deploy workflow before the API code is updated
+    new LambdaMigratorStack(this, "MigratorStack", {
+      functionName: `${scopeName}-api-migrator`,
+      environment,
     })
 
     new JobSchedulerStack(this, "JobSchedulerStack", {

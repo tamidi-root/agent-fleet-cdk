@@ -13,7 +13,8 @@ export interface GithubDeployRoleStackProps extends cdk.StackProps {
 }
 
 //-- Role assumed by the monorepo's GitHub Actions (OIDC, no stored keys) to ship code into the
-//-- resources this repo owns: Lambda code updates and the web builds under www/ in the platform bucket.
+//-- resources this repo owns: Lambda code updates (API and migrator, which it also invokes) and the web builds
+//-- under www/ in the platform bucket.
 //-- Only jobs running in the matching GitHub environment ("staging" / "production") can assume it.
 export class GithubDeployRoleStack extends cdk.Stack {
   constructor(
@@ -54,7 +55,17 @@ export class GithubDeployRoleStack extends cdk.Stack {
           "lambda:GetFunction",
           "lambda:GetFunctionConfiguration",
         ],
-        resources: [`arn:aws:lambda:${this.region}:${this.account}:function:${scopeName}-api`],
+        resources: [
+          `arn:aws:lambda:${this.region}:${this.account}:function:${scopeName}-api`,
+          `arn:aws:lambda:${this.region}:${this.account}:function:${scopeName}-api-migrator`,
+        ],
+      }),
+    )
+    //-- the deploy runs pending migrations before it updates the API
+    role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ["lambda:InvokeFunction"],
+        resources: [`arn:aws:lambda:${this.region}:${this.account}:function:${scopeName}-api-migrator`],
       }),
     )
     role.addToPolicy(
