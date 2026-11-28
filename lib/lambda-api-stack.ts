@@ -146,6 +146,8 @@ export class LambdaApiStack extends cdk.Stack {
         allowOrigins: ["*"],
         allowMethods: [apigatewayv2.CorsHttpMethod.ANY],
         allowHeaders: ["*"],
+        //-- every call carries authorization (+ x-tenant-id), so browsers preflight it; let them reuse the answer
+        maxAge: cdk.Duration.days(1),
       },
     })
 
