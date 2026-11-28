@@ -1,0 +1,107 @@
+import * as cdk from "aws-cdk-lib"
+import { Template } from "aws-cdk-lib/assertions"
+
+import { BaseStage } from "../stages/base"
+
+//-- Synthesizes the whole staging stage offline: the hosted-zone lookup is answered from context.
+const account = "123456789012"
+const region = "ap-southeast-1"
+const rootDomainName = "tamidi.com"
+const appDomainName = "agents.tamidi.com"
+
+function synth() {
+  process.env.ROOT_DOMAIN_NAME = rootDomainName
+  const zone = { Id: "/hostedzone/Z000000000TEST", Name: `${rootDomainName}.` }
+  const app = new cdk.App({
+    context: {
+      [`hosted-zone:account=${account}:domainName=${rootDomainName}:region=${region}`]: zone,
+      [`hosted-zone:account=${account}:domainName=${rootDomainName}:region=us-east-1`]: zone,
+    },
+  })
+  const stage = new BaseStage(app, "tamidi-agentsStaging", {
+    env: { account, region },
+    envs: { ROOT_DOMAIN_NAME: rootDomainName, APP_DOMAIN_NAME: appDomainName, APP_ID: "tamidi-agents", GITHUB_REPO: "tamidi-root/agent-fleet-monorepo" },
+    environment: "staging",
+    domainName: `staging.${appDomainName}`,
+  })
+  return { stage, assembly: stage.synth() }
+}
+
+test("staging stage synthesizes the myshop-style stacks", () => {
+  const { assembly } = synth()
+  const names = assembly.stacks.map((s) => s.stackName).sort()
+  expect(names).toEqual(
+    [
+      "AdminWebStack",
+      "ApiStack",
+      "CloudfrontCertificateStack",
+      "ConsoleWebStack",
+      "GithubDeployRoleStack",
+      "JobSchedulerStack",
+      "RegionalCertificateStack",
+      "S3BucketPolicyStack",
+      "S3BucketStack",
+      "SecretsStack",
+    ].map((n) => `tamidi-agentsStaging-${n}`),
+  )
+})
+
+test("no databases or queues: those live on the VPS", () => {
+  const { assembly } = synth()
+  const types = new Set(
+    assembly.stacks.flatMap((s) =>
+      Object.values((s.template as { Resources?: Record<string, { Type: string }> }).Resources ?? {}).map((r) => r.Type),
+    ),
+  )
+  for (const t of types) {
+    expect(t).not.toMatch(/^AWS::(DynamoDB|SQS|RDS|EC2|ElastiCache)::/)
+  }
+})
+
+test("one API lambda behind api. (HTTP) and wss. (WebSocket)", () => {
+  const { stage } = synth()
+  const template = Template.fromStack(stage.node.findChild("ApiStack") as cdk.Stack)
+  template.resourceCountIs("AWS::Lambda::Function", 1)
+  template.hasResourceProperties("AWS::Lambda::Function", { FunctionName: "staging-tamidi-agents-api" })
+  template.resourceCountIs("AWS::ApiGatewayV2::Api", 2)
+  template.hasResourceProperties("AWS::ApiGatewayV2::DomainName", { DomainName: "api.staging.agents.tamidi.com" })
+  template.hasResourceProperties("AWS::ApiGatewayV2::DomainName", { DomainName: "wss.staging.agents.tamidi.com" })
+})
+
+test("scheduler role can invoke the API lambda", () => {
+  const { stage } = synth()
+  const template = Template.fromStack(stage.node.findChild("JobSchedulerStack") as cdk.Stack)
+  template.hasResourceProperties("AWS::IAM::Role", { RoleName: "staging-tamidi-agents-api-scheduler-scheduler-role" })
+})
+
+test("web apps sit on the environment domain and admin.", () => {
+  const { stage } = synth()
+  for (const [id, alias] of [
+    ["ConsoleWebStack", "staging.agents.tamidi.com"],
+    ["AdminWebStack", "admin.staging.agents.tamidi.com"],
+  ]) {
+    const template = Template.fromStack(stage.node.findChild(id) as cdk.Stack)
+    template.hasResourceProperties("AWS::CloudFront::Distribution", {
+      DistributionConfig: { Aliases: [alias] },
+    })
+  }
+})
+
+test("github deploy role only trusts the monorepo's staging environment", () => {
+  const { stage } = synth()
+  const template = Template.fromStack(stage.node.findChild("GithubDeployRoleStack") as cdk.Stack)
+  template.hasResourceProperties("AWS::IAM::Role", {
+    RoleName: "staging-tamidi-agents-github-deploy",
+    AssumeRolePolicyDocument: {
+      Statement: [
+        {
+          Condition: {
+            StringEquals: {
+              "token.actions.githubusercontent.com:sub": "repo:tamidi-root/agent-fleet-monorepo:environment:staging",
+            },
+          },
+        },
+      ],
+    },
+  })
+})
