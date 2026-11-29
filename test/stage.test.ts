@@ -44,7 +44,9 @@ test("staging stage synthesizes the myshop-style stacks", () => {
       "CloudfrontStaticStack",
       "ConsoleWebStack",
       "GithubDeployRoleStack",
+      "InstallerWebStack",
       "JobSchedulerStack",
+      "MigratorStack",
       "RegionalCertificateStack",
       "S3BucketPolicyStack",
       "S3BucketStack",
@@ -89,6 +91,33 @@ test("scheduler role can invoke the API lambda", () => {
   const { stage } = synth()
   const template = Template.fromStack(stage.node.findChild("JobSchedulerStack") as cdk.Stack)
   template.hasResourceProperties("AWS::IAM::Role", { RoleName: "staging-tamidi-agents-api-scheduler-scheduler-role" })
+})
+
+test("the API lambda knows how to schedule its own jobs (Claire AwsJobScheduler)", () => {
+  const { stage } = synth()
+  const template = Template.fromStack(stage.node.findChild("ApiStack") as cdk.Stack)
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    FunctionName: "staging-tamidi-agents-api",
+    Environment: {
+      Variables: {
+        NODE_ENV: "staging",
+        API_LAMBDA_FUNCTION_ARN: "arn:aws:lambda:ap-southeast-1:123456789012:function:staging-tamidi-agents-api",
+        SCHEDULER_LAMBDA_FUNCTION_ROLE_ARN: "arn:aws:iam::123456789012:role/staging-tamidi-agents-api-scheduler-scheduler-role",
+        JOB_NAMESPACE: "staging-tamidi-agents-",
+      },
+    },
+  })
+})
+
+test("get. serves the fleet-host installer from www/get, not as an SPA", () => {
+  const { stage } = synth()
+  const template = Template.fromStack(stage.node.findChild("InstallerWebStack") as cdk.Stack)
+  const distribution = Object.values(template.findResources("AWS::CloudFront::Distribution"))[0] as {
+    Properties: { DistributionConfig: { Aliases: string[]; CustomErrorResponses?: unknown; Origins: { OriginPath: string }[] } }
+  }
+  expect(distribution.Properties.DistributionConfig.Aliases).toEqual(["get.staging.agents.tamidi.com"])
+  expect(distribution.Properties.DistributionConfig.Origins[0].OriginPath).toBe("/www/get")
+  expect(distribution.Properties.DistributionConfig.CustomErrorResponses).toBeUndefined()
 })
 
 test("web apps sit on the environment domain and admin.", () => {

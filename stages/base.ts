@@ -2,9 +2,10 @@ import { Stage, StageProps } from "aws-cdk-lib"
 import { Construct } from "constructs"
 
 import { AppWebStack } from "../lib/app-web-stack"
+import { InstallerWebStack } from "../lib/installer-web-stack"
 import { CloudFrontStaticStack } from "../lib/cloudfront-static-stack"
 import { GithubDeployRoleStack } from "../lib/github-deploy-role-stack"
-import { JobSchedulerStack } from "../lib/job-scheduler-stack"
+import { JobSchedulerStack, schedulerRoleNameOf } from "../lib/job-scheduler-stack"
 import { LambdaApiStack } from "../lib/lambda-api-stack"
 import { LambdaMigratorStack } from "../lib/lambda-migrator-stack"
 import { S3BucketPolicyStack } from "../lib/s3-bucket-policy-stack"
@@ -45,8 +46,12 @@ export class BaseStage extends Stage {
       subjectAlternativeNames: [`*.${domainName}`],
     })
 
+    const schedulerApiName = `${scopeName}-api-scheduler`
+
     const apiStack = new LambdaApiStack(this, "ApiStack", {
       functionName: `${scopeName}-api`,
+      schedulerRoleName: schedulerRoleNameOf(schedulerApiName),
+      jobNamespace: `${scopeName}-`,
       fullDomainName: hosts.api,
       socketDomainName: hosts.socket,
       environment,
@@ -63,7 +68,7 @@ export class BaseStage extends Stage {
     })
 
     new JobSchedulerStack(this, "JobSchedulerStack", {
-      apiName: `${scopeName}-api-scheduler`,
+      apiName: schedulerApiName,
       lambdaFunctionArn: apiStack.functionArn,
     })
 
@@ -99,11 +104,22 @@ export class BaseStage extends Stage {
       return { distributionId: stack.distributionId, originPath }
     })
 
+    //-- get.<domain>: fleet-host installer and binaries, uploaded by the monorepo's release workflow to www/get
+    const installerOriginPath = "/www/get"
+    const installerStack = new InstallerWebStack(this, "InstallerWebStack", {
+      bucketName,
+      domainName: hosts.installer,
+      originPath: installerOriginPath,
+      certificate: cloudfrontCertificateStack.certificate,
+      env: { region: "us-east-1" },
+    })
+
     new S3BucketPolicyStack(this, "S3BucketPolicyStack", {
       scopeName,
       bucketName,
       cloudfrontStaticDistributionId: cloudfrontStaticStack.distributionId,
-      spaDistributions: spas,
+      //-- the installer reads only its www/get prefix, like the SPAs
+      spaDistributions: [...spas, { distributionId: installerStack.distributionId, originPath: installerOriginPath }],
       env: { region: "us-east-1" },
     })
 

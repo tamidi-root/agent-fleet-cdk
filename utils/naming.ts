@@ -12,5 +12,6 @@ export function hostsOf(domainName: string) {
     api: `api.${domainName}`,
     socket: `wss.${domainName}`,
     static: `static.${domainName}`, //-- signed-URL assets (CloudFrontStaticStack builds this host itself)
+    installer: `get.${domainName}`, //-- fleet-host: install.sh, install.ps1, signed binaries
   }
 }

@@ -11,6 +11,7 @@ test("staging hosts", () => {
     api: "api.staging.agents.tamidi.com",
     socket: "wss.staging.agents.tamidi.com",
     static: "static.staging.agents.tamidi.com",
+    installer: "get.staging.agents.tamidi.com",
   })
 })
 
@@ -21,5 +22,6 @@ test("production hosts", () => {
     api: "api.agents.tamidi.com",
     socket: "wss.agents.tamidi.com",
     static: "static.agents.tamidi.com",
+    installer: "get.agents.tamidi.com",
   })
 })

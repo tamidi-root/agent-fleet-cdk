@@ -19,6 +19,9 @@ export interface LambdaApiStackProps extends cdk.StackProps {
   bucketName: string
   certificate: acm.ICertificate
   socketCertificate: acm.ICertificate
+  //-- Claire jobs: the role EventBridge Scheduler assumes (JobSchedulerStack) and the prefix of the schedule names
+  schedulerRoleName: string
+  jobNamespace: string
 }
 
 //-- Same shape as myshop-v2's LambdaApiStack: one Lambda behind the HTTP API (api.<domain>, including
@@ -40,6 +43,8 @@ export class LambdaApiStack extends cdk.Stack {
       bucketName,
       certificate,
       socketCertificate,
+      schedulerRoleName,
+      jobNamespace,
       ...props
     }: LambdaApiStackProps,
   ) {
@@ -80,6 +85,11 @@ export class LambdaApiStack extends cdk.Stack {
       ephemeralStorageSize: cdk.Size.mebibytes(512),
       environment: {
         NODE_ENV: environment,
+        //-- the backend schedules its own jobs with these (AwsJobScheduler); names, not references, so the
+        //-- scheduler role's stack can depend on this function without a cycle
+        API_LAMBDA_FUNCTION_ARN: `arn:aws:lambda:${this.region}:${this.account}:function:${functionName}`,
+        SCHEDULER_LAMBDA_FUNCTION_ROLE_ARN: `arn:aws:iam::${this.account}:role/${schedulerRoleName}`,
+        JOB_NAMESPACE: jobNamespace,
       },
       description: `API Lambda function for ${functionName}`,
       logGroup: logGroup,

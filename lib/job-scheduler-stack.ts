@@ -8,7 +8,9 @@ export interface JobSchedulerStackProps extends cdk.StackProps {
 }
 
 //-- Role EventBridge Scheduler assumes to invoke the API Lambda. The backend (Claire jobs) creates and
-//-- syncs its own schedules at runtime; this stack only provides the role (same as myshop-v2).
+//-- syncs its own schedules at runtime; this stack only provides the role (same as myshop-v2). Its name is
+//-- `schedulerRoleNameOf(apiName)`, which the API Lambda also gets as SCHEDULER_LAMBDA_FUNCTION_ROLE_ARN.
+export const schedulerRoleNameOf = (apiName: string) => `${apiName}-scheduler-role`
 export class JobSchedulerStack extends cdk.Stack {
   public readonly schedulerRole: iam.Role
 
@@ -16,7 +18,7 @@ export class JobSchedulerStack extends cdk.Stack {
     super(scope, id, props)
 
     this.schedulerRole = new iam.Role(this, `${apiName}SchedulerRole`, {
-      roleName: `${apiName}-scheduler-role`,
+      roleName: schedulerRoleNameOf(apiName),
       assumedBy: new iam.CompositePrincipal(new iam.ServicePrincipal("scheduler.amazonaws.com")),
       description: `IAM role for EventBridge Scheduler in ${apiName}`,
     })
