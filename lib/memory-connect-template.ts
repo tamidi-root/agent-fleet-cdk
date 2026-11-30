@@ -1,7 +1,7 @@
 //-- The CloudFormation template a tenant runs in its own AWS account to connect its memory storage (monorepo
 //-- design/memory-settings-plan.md). Opened through a quick-create link from the console; its custom resource
-//-- reports the role and bucket back through SNS. The role matches the monorepo's
-//-- apps/backend/src/helpers/memory-policies.ts: keep the two in step, and bump the version when this changes.
+//-- reports the role and bucket back through SNS. The owner picks the region, the bucket (new or existing) and an
+//-- optional KMS key on the AWS page; the backend uses what the stack reports. Bump the version when the role changes.
 export const MEMORY_TEMPLATE_VERSION = "1"
 export const MEMORY_TEMPLATE_KEY = `agent-memory-v${MEMORY_TEMPLATE_VERSION}.json`
 
@@ -23,9 +23,17 @@ export function memoryConnectTemplate({ brokerRoleArn, topicArn }: MemoryConnect
     Parameters: {
       ExternalId: { Type: "String", Description: "Your company's ExternalId; the trusted role must present it", MinLength: 8 },
       ConnectToken: { Type: "String", NoEcho: true, Description: "One-time setup token from the console" },
-      BucketName: { Type: "String", Description: "Bucket for agent memory", AllowedPattern: "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$" },
-      CreateBucket: { Type: "String", AllowedValues: ["true", "false"], Default: "true", Description: "Create the bucket (true) or use an existing one (false)" },
-      KmsKeyArn: { Type: "String", Default: "", Description: "Optional KMS key ARN for encryption" },
+      BucketName: {
+        Type: "String",
+        Description: "Bucket for agent memory: a new name (unique across AWS) to create it, or the name of an existing bucket in this region",
+        AllowedPattern: "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$",
+      },
+      CreateBucket: { Type: "String", AllowedValues: ["true", "false"], Default: "true", Description: "true: create the bucket. false: use an existing bucket (turn versioning on)" },
+      KmsKeyArn: {
+        Type: "String",
+        Default: "",
+        Description: "Optional. Only if your policy needs your own KMS key, or the existing bucket is encrypted with one: its key ARN",
+      },
     },
     Conditions: {
       CreateBucket: { "Fn::Equals": [{ Ref: "CreateBucket" }, "true"] },

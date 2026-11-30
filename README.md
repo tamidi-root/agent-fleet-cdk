@@ -46,8 +46,8 @@ it is in the tenant's own S3 bucket, which the platform reaches through the tena
   (`<env>-agent-memory-templates-<account>`) appear in tenants' AWS accounts, so they carry no brand name.
 - The templates bucket is public-read (the quick-create link needs it). The account's S3 Block Public Access must
   allow public bucket policies for it.
-- `lib/memory-connect-template.ts` builds the same role as the monorepo's
-  `apps/backend/src/helpers/memory-policies.ts`; change both together and bump `MEMORY_TEMPLATE_VERSION`.
+- `lib/memory-connect-template.ts` is the only way a tenant connects its own storage (no manual setup); bump
+  `MEMORY_TEMPLATE_VERSION` when the role changes.
 
 ## CloudFront signing keypair
 
