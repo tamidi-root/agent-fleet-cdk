@@ -135,6 +135,27 @@ export class LambdaApiStack extends cdk.Stack {
       }),
     )
 
+    //-- agent inboxes: one SQS FIFO queue and its dead-letter queue per agent (<environment>-af-<agentId>.fifo), created
+    //-- and deleted by the backend at runtime, not here (monorepo design/agent-runtime-plan.md §13)
+    lambdaFunction.addToRolePolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: [
+          "sqs:CreateQueue",
+          "sqs:DeleteQueue",
+          "sqs:GetQueueUrl",
+          "sqs:GetQueueAttributes",
+          "sqs:SetQueueAttributes",
+          "sqs:TagQueue",
+          "sqs:SendMessage",
+          "sqs:ReceiveMessage",
+          "sqs:DeleteMessage",
+          "sqs:ChangeMessageVisibility",
+        ],
+        resources: [`arn:aws:sqs:${this.region}:${this.account}:${environment}-af-*`],
+      }),
+    )
+
     //-- SES v2: send from the app domain only
     lambdaFunction.addToRolePolicy(
       new iam.PolicyStatement({
