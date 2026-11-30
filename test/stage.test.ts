@@ -2,6 +2,7 @@ import * as cdk from "aws-cdk-lib"
 import { Template } from "aws-cdk-lib/assertions"
 import { generateKeyPairSync } from "crypto"
 
+import { memoryConnectTemplate } from "../lib/memory-connect-template"
 import { BaseStage } from "../stages/base"
 
 //-- Synthesizes the whole staging stage offline: the hosted-zone lookup is answered from context.
@@ -46,6 +47,7 @@ test("staging stage synthesizes the myshop-style stacks", () => {
       "GithubDeployRoleStack",
       "InstallerWebStack",
       "JobSchedulerStack",
+      "MemoryStack",
       "MigratorStack",
       "RegionalCertificateStack",
       "S3BucketPolicyStack",
@@ -153,4 +155,53 @@ test("github deploy role only trusts the monorepo's staging environment", () => 
       ],
     },
   })
+})
+
+test("agent memory: platform bucket in the app region, tag-scoped platform role, broker role and report topic", () => {
+  const { stage } = synth()
+  const template = Template.fromStack(stage.node.findChild("MemoryStack") as cdk.Stack)
+
+  template.hasResourceProperties("AWS::S3::Bucket", {
+    BucketName: "staging-tamidi-agents-memory",
+    VersioningConfiguration: { Status: "Enabled" },
+  })
+  template.hasResourceProperties("AWS::IAM::Role", { RoleName: "staging-agent-memory-broker" })
+  template.hasResourceProperties("AWS::SNS::Topic", { TopicName: "staging-agent-memory-connect" })
+  template.hasResourceProperties("AWS::SNS::Subscription", { Protocol: "lambda" })
+
+  //-- each session opens one agent's folder of one tenant, and may not delete
+  const policies = JSON.stringify(template.findResources("AWS::IAM::Policy"))
+  expect(policies).toContain("/tenants/${aws:PrincipalTag/tenant-id}/memory/${aws:PrincipalTag/agent-id}/*")
+  const platformPolicy = Object.values(template.findResources("AWS::IAM::Policy")).find((policy) =>
+    JSON.stringify(policy).includes("OwnMemory"),
+  )
+  expect(JSON.stringify(platformPolicy)).not.toMatch(/s3:Delete/)
+})
+
+test("the API lambda knows the memory resources and may assume only the memory roles", () => {
+  const { stage } = synth()
+  const template = Template.fromStack(stage.node.findChild("ApiStack") as cdk.Stack)
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Environment: {
+      Variables: {
+        MEMORY_BUCKET_NAME: "staging-tamidi-agents-memory",
+        MEMORY_BUCKET_REGION: "ap-southeast-1",
+        MEMORY_PLATFORM_ROLE_ARN: "arn:aws:iam::123456789012:role/staging-tamidi-agents-memory-platform",
+        MEMORY_BROKER_ROLE_ARN: "arn:aws:iam::123456789012:role/staging-agent-memory-broker",
+        MEMORY_CONNECT_TOPIC_ARN: "arn:aws:sns:ap-southeast-1:123456789012:staging-agent-memory-connect",
+        MEMORY_CONNECT_TEMPLATE_URL: "https://staging-agent-memory-templates-123456789012.s3.ap-southeast-1.amazonaws.com/agent-memory-v1.json",
+      },
+    },
+  })
+})
+
+test("the quick-create template: no deletes, ExternalId required, the bucket outlives the stack", () => {
+  const template = memoryConnectTemplate({ brokerRoleArn: "arn:aws:iam::1:role/broker", topicArn: "arn:aws:sns:ap-southeast-1:1:topic" })
+  const role = template.Resources.MemoryRole.Properties
+
+  expect(role.AssumeRolePolicyDocument.Statement[0].Condition).toEqual({ StringEquals: { "sts:ExternalId": { Ref: "ExternalId" } } })
+  expect(JSON.stringify(role.Policies)).not.toMatch(/Delete/)
+  expect(JSON.stringify(role.Policies)).toContain("/memory/${aws:PrincipalTag/agent-id}/*")
+  expect(template.Resources.MemoryBucket.DeletionPolicy).toBe("Retain")
+  expect(template.Resources.Connect.Properties.ServiceToken).toBe("arn:aws:sns:ap-southeast-1:1:topic")
 })

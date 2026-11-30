@@ -8,10 +8,11 @@ import { GithubDeployRoleStack } from "../lib/github-deploy-role-stack"
 import { JobSchedulerStack, schedulerRoleNameOf } from "../lib/job-scheduler-stack"
 import { LambdaApiStack } from "../lib/lambda-api-stack"
 import { LambdaMigratorStack } from "../lib/lambda-migrator-stack"
+import { MemoryStack } from "../lib/memory-stack"
 import { S3BucketPolicyStack } from "../lib/s3-bucket-policy-stack"
 import { S3BucketStack } from "../lib/s3-bucket-stack"
 import { SharedCertificateStack } from "../lib/shared-certificate-stack"
-import { hostsOf, scopeNameOf } from "../utils/naming"
+import { hostsOf, memoryNamesOf, scopeNameOf } from "../utils/naming"
 
 import { Envs } from "./envs"
 
@@ -47,6 +48,7 @@ export class BaseStage extends Stage {
     })
 
     const schedulerApiName = `${scopeName}-api-scheduler`
+    const memory = memoryNamesOf(environment, envs.APP_ID, this.account!, this.region!)
 
     const apiStack = new LambdaApiStack(this, "ApiStack", {
       functionName: `${scopeName}-api`,
@@ -59,6 +61,14 @@ export class BaseStage extends Stage {
       bucketName,
       certificate: regionalCertificateStack.certificate,
       socketCertificate: regionalCertificateStack.certificate,
+      memory,
+    })
+
+    //-- agent memory: platform storage, the roles the API Lambda assumes, the quick-create template and its topic
+    new MemoryStack(this, "MemoryStack", {
+      names: memory,
+      apiFunctionArn: apiStack.functionArn,
+      apiRole: apiStack.lambdaRole,
     })
 
     //-- run by the deploy workflow before the API code is updated

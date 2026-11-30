@@ -34,9 +34,20 @@ Actions secrets of the monorepo; the only AWS secret used is the shared `tamidi/
 | ConsoleWebStack / AdminWebStack | us-east-1 | CloudFront SPAs on `<domain>` and `admin.<domain>` |
 | S3BucketPolicyStack | us-east-1 | each SPA reads only its `www/<app>` prefix; static reads/writes `assets/` |
 | GithubDeployRoleStack | app region | `<env>-tamidi-agents-github-deploy`, assumable only from the monorepo's `<env>` GitHub environment |
+| MemoryStack | app region | agent memory: platform bucket `<env>-tamidi-agents-memory` (KMS, versioned), the tag-scoped platform role, the broker role tenants' roles trust, the SNS topic quick-create stacks report to, and the public quick-create template |
 
-`<domain>` is `staging.agents.tamidi.com` or `agents.tamidi.com`. Tenant data never lives here: agents,
-computers, memory and model keys belong to the tenant.
+`<domain>` is `staging.agents.tamidi.com` or `agents.tamidi.com`. Agents, computers, memory and model keys
+belong to the tenant. Memory lives here only when a tenant picks platform storage (Settings → Memory); otherwise
+it is in the tenant's own S3 bucket, which the platform reaches through the tenant's role and ExternalId only.
+
+## Agent memory
+
+- The broker role (`<env>-agent-memory-broker`), the topic (`<env>-agent-memory-connect`) and the templates bucket
+  (`<env>-agent-memory-templates-<account>`) appear in tenants' AWS accounts, so they carry no brand name.
+- The templates bucket is public-read (the quick-create link needs it). The account's S3 Block Public Access must
+  allow public bucket policies for it.
+- `lib/memory-connect-template.ts` builds the same role as the monorepo's
+  `apps/backend/src/helpers/memory-policies.ts`; change both together and bump `MEMORY_TEMPLATE_VERSION`.
 
 ## CloudFront signing keypair
 

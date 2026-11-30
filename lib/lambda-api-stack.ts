@@ -8,6 +8,7 @@ import * as logs from "aws-cdk-lib/aws-logs"
 import * as route53 from "aws-cdk-lib/aws-route53"
 import { Construct } from "constructs"
 
+import { type MemoryNames } from "../utils/naming"
 import { importHostedZone } from "../utils/route53"
 
 export interface LambdaApiStackProps extends cdk.StackProps {
@@ -22,6 +23,8 @@ export interface LambdaApiStackProps extends cdk.StackProps {
   //-- Claire jobs: the role EventBridge Scheduler assumes (JobSchedulerStack) and the prefix of the schedule names
   schedulerRoleName: string
   jobNamespace: string
+  //-- agent memory (MemoryStack): names only, so that stack can reference this one without a cycle
+  memory: MemoryNames
 }
 
 //-- Same shape as myshop-v2's LambdaApiStack: one Lambda behind the HTTP API (api.<domain>, including
@@ -30,6 +33,7 @@ export interface LambdaApiStackProps extends cdk.StackProps {
 //-- with secrets from GitHub Actions secrets injected into its config at build time.
 export class LambdaApiStack extends cdk.Stack {
   public functionArn: string
+  public lambdaRole: iam.IRole
 
   constructor(
     scope: Construct,
@@ -45,6 +49,7 @@ export class LambdaApiStack extends cdk.Stack {
       socketCertificate,
       schedulerRoleName,
       jobNamespace,
+      memory,
       ...props
     }: LambdaApiStackProps,
   ) {
@@ -90,6 +95,13 @@ export class LambdaApiStack extends cdk.Stack {
         API_LAMBDA_FUNCTION_ARN: `arn:aws:lambda:${this.region}:${this.account}:function:${functionName}`,
         SCHEDULER_LAMBDA_FUNCTION_ROLE_ARN: `arn:aws:iam::${this.account}:role/${schedulerRoleName}`,
         JOB_NAMESPACE: jobNamespace,
+        //-- agent memory (MemoryStack)
+        MEMORY_BUCKET_NAME: memory.bucket,
+        MEMORY_BUCKET_REGION: this.region,
+        MEMORY_PLATFORM_ROLE_ARN: memory.platformRoleArn,
+        MEMORY_BROKER_ROLE_ARN: memory.brokerRoleArn,
+        MEMORY_CONNECT_TOPIC_ARN: memory.topicArn,
+        MEMORY_CONNECT_TEMPLATE_URL: memory.templateUrl,
       },
       description: `API Lambda function for ${functionName}`,
       logGroup: logGroup,
@@ -102,6 +114,24 @@ export class LambdaApiStack extends cdk.Stack {
         effect: iam.Effect.ALLOW,
         actions: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket", "s3:GetBucketLocation"],
         resources: [`arn:aws:s3:::${bucketName}`, `arn:aws:s3:::${bucketName}/*`],
+      }),
+    )
+
+    //-- agent memory: sessions of the platform role (tagged per agent) and of the broker, which assumes tenants' roles
+    lambdaFunction.addToRolePolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["sts:AssumeRole", "sts:TagSession"],
+        resources: [memory.platformRoleArn, memory.brokerRoleArn],
+      }),
+    )
+
+    //-- agent memory, platform storage: measure usage and delete expired folders (agents never delete)
+    lambdaFunction.addToRolePolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["s3:ListBucket", "s3:ListBucketVersions", "s3:DeleteObject", "s3:DeleteObjectVersion"],
+        resources: [`arn:aws:s3:::${memory.bucket}`, `arn:aws:s3:::${memory.bucket}/*`],
       }),
     )
 
@@ -282,5 +312,6 @@ export class LambdaApiStack extends cdk.Stack {
     })
 
     this.functionArn = lambdaFunction.functionArn
+    this.lambdaRole = lambdaRole
   }
 }
