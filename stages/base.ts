@@ -69,6 +69,7 @@ export class BaseStage extends Stage {
       names: memory,
       apiFunctionArn: apiStack.functionArn,
       apiRole: apiStack.lambdaRole,
+      consoleOrigin: `https://${hosts.console}`,
     })
 
     //-- run by the deploy workflow before the API code is updated

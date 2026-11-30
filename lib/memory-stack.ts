@@ -16,6 +16,8 @@ export interface MemoryStackProps extends cdk.StackProps {
   //-- the API Lambda: it assumes the roles below and receives the stack reports
   apiFunctionArn: string
   apiRole: iam.IRole
+  //-- the console's origin: chat files are encrypted in the browser and uploaded straight to the agent's folder
+  consoleOrigin: string
 }
 
 //-- Agent memory (monorepo design/memory-settings-plan.md):
@@ -24,7 +26,7 @@ export interface MemoryStackProps extends cdk.StackProps {
 //--  - tenants' own storage: the broker role their trust policies allow (with their ExternalId), the SNS topic their
 //--    quick-create stack reports to, and the public template itself
 export class MemoryStack extends cdk.Stack {
-  constructor(scope: Construct, id: string, { names, apiFunctionArn, apiRole, ...props }: MemoryStackProps) {
+  constructor(scope: Construct, id: string, { names, apiFunctionArn, apiRole, consoleOrigin, ...props }: MemoryStackProps) {
     super(scope, id, props)
 
     const key = new kms.Key(this, "MemoryKey", {
@@ -43,6 +45,8 @@ export class MemoryStack extends cdk.Stack {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       enforceSSL: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
+      //-- presigned GET / PUT from the console (chat files, encrypted in the browser), nothing else
+      cors: [{ allowedOrigins: [consoleOrigin], allowedMethods: [s3.HttpMethods.GET, s3.HttpMethods.PUT], allowedHeaders: ["*"], exposedHeaders: ["ETag"], maxAge: 3000 }],
       lifecycleRules: [
         {
           id: "old-versions",
