@@ -196,12 +196,16 @@ test("the API lambda knows the memory resources and may assume only the memory r
 })
 
 test("the quick-create template: no deletes, ExternalId required, the bucket outlives the stack", () => {
-  const template = memoryConnectTemplate({ brokerRoleArn: "arn:aws:iam::1:role/broker", topicArn: "arn:aws:sns:ap-southeast-1:1:topic" })
+  const template = memoryConnectTemplate({ brokerRoleArn: "arn:aws:iam::1:role/broker", topicArn: "arn:aws:sns:ap-southeast-1:1:topic", consoleOrigin: "https://console.example.com" })
   const role = template.Resources.MemoryRole.Properties
 
   expect(role.AssumeRolePolicyDocument.Statement[0].Condition).toEqual({ StringEquals: { "sts:ExternalId": { Ref: "ExternalId" } } })
   expect(JSON.stringify(role.Policies)).not.toMatch(/Delete/)
   expect(JSON.stringify(role.Policies)).toContain("/memory/${aws:PrincipalTag/agent-id}/*")
   expect(template.Resources.MemoryBucket.DeletionPolicy).toBe("Retain")
+  //-- the console opens memory and chat files from its own origin only
+  expect(template.Resources.MemoryBucket.Properties.CorsConfiguration.CorsRules).toEqual([
+    { AllowedOrigins: ["https://console.example.com"], AllowedMethods: ["GET", "PUT"], AllowedHeaders: ["*"], ExposedHeaders: ["ETag"], MaxAge: 3000 },
+  ])
   expect(template.Resources.Connect.Properties.ServiceToken).toBe("arn:aws:sns:ap-southeast-1:1:topic")
 })

@@ -116,7 +116,7 @@ export class MemoryStack extends cdk.Stack {
     })
     new s3deploy.BucketDeployment(this, "MemoryTemplateDeployment", {
       destinationBucket: templates,
-      sources: [s3deploy.Source.jsonData(MEMORY_TEMPLATE_KEY, memoryConnectTemplate({ brokerRoleArn: brokerRole.roleArn, topicArn: topic.topicArn }))],
+      sources: [s3deploy.Source.jsonData(MEMORY_TEMPLATE_KEY, memoryConnectTemplate({ brokerRoleArn: brokerRole.roleArn, topicArn: topic.topicArn, consoleOrigin }))],
       prune: false,
     })
 

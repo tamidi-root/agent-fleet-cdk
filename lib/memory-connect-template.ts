@@ -12,11 +12,12 @@ const AGENT_PREFIX = "memory/${aws:PrincipalTag/agent-id}/*"
 export interface MemoryConnectTemplateProps {
   brokerRoleArn: string //-- the platform role tenants trust, with their ExternalId
   topicArn: string //-- where the custom resource reports
+  consoleOrigin: string //-- the owner's console reads and writes sealed objects in the bucket (presigned GET / PUT)
 }
 
 const bucketArn = (suffix = "") => ({ "Fn::Join": ["", ["arn:aws:s3:::", { Ref: "BucketName" }, suffix]] })
 
-export function memoryConnectTemplate({ brokerRoleArn, topicArn }: MemoryConnectTemplateProps) {
+export function memoryConnectTemplate({ brokerRoleArn, topicArn, consoleOrigin }: MemoryConnectTemplateProps) {
   return {
     AWSTemplateFormatVersion: "2010-09-09",
     Description: "Agent memory storage: a role (and optionally a bucket) agents use through short-lived, per-agent sessions",
@@ -61,6 +62,10 @@ export function memoryConnectTemplate({ brokerRoleArn, topicArn }: MemoryConnect
           },
           PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true },
           OwnershipControls: { Rules: [{ ObjectOwnership: "BucketOwnerEnforced" }] },
+          //-- the console opens memory and chat files in the browser: presigned GET / PUT from its origin only
+          CorsConfiguration: {
+            CorsRules: [{ AllowedOrigins: [consoleOrigin], AllowedMethods: ["GET", "PUT"], AllowedHeaders: ["*"], ExposedHeaders: ["ETag"], MaxAge: 3000 }],
+          },
           LifecycleConfiguration: {
             Rules: [
               {
